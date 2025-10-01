@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ .Title }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Highlight.js CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+    <style>
+        body {
+            height: 100vh;
+        }
+
+        #preview {
+            min-height: 400px;
+            background: #fff;
+            padding: 1rem;
+        }
+
+        .note-textarea {
+            height: 400px;
+        }
+
+        /* Code blocks styling */
+        pre {
+            background-color: #f5f5f5 !important; /* light gray background */
+            padding: 1rem !important; /* spacing inside code block */
+            border-radius: 2px !important; /* rounded corners */
+            overflow-x: auto !important; /* horizontal scroll if long line */
+        }
+
+        pre code {
+            display: block; /* make code span full width */
+            background: none !important; /* remove highlight.js background if any */
+        }
+    </style>
+</head>
+<body class="bg-light">
+<div class="container-fluid">
+    <div class="row vh-100">
+
+        <!-- Sidebar -->
+        <nav class="col-md-2 d-none d-md-block bg-white border-end p-3 collapse" id="sidebar">
+            <div class="d-flex align-items-center mb-3">
+                <h5 class="mb-0 me-2">Notes</h5>
+                <button id="newNoteBtn" class="btn btn-success btn-sm">add</button>
+            </div>
+            <ul class="nav flex-column">
+                {{ range .Notes }}
+                <li class="nav-item mb-1">
+                    <a class="nav-link" href="/ui/notes?note={{ . }}" data-filename="{{ . }}">{{ . }}</a>
+                </li>
+                {{ else }}
+                <li class="text-muted">No notes yet</li>
+                {{ end }}
+            </ul>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="col-md-5 p-4">
+            <h3>{{ if .CurrentNote }}Edit Note{{ else }}New Note{{ end }}</h3>
+            <form method="POST" action="/api/notes/{{ .CurrentNote.BaseName }}" id="noteForm">
+                {{ if .CurrentNote }}
+                <input type="hidden" name="id" value="{{ .CurrentNote.Note.Name }}"/>
+                {{ end }}
+                <div class="mb-3">
+                    <label for="noteName" class="form-label">Note Name</label>
+                    <input type="text" class="form-control" id="noteName" name="name"
+                           value="{{ if .CurrentNote }}{{ .CurrentNote.Note.Name }}{{ end }}" required/>
+                </div>
+                <div class="mb-3">
+                    <label for="noteText" class="form-label">Note Text (Markdown)</label>
+                    <textarea class="form-control" id="noteText" name="text" rows="12" required>{{ if .CurrentNote }}{{ .CurrentNote.Note.Text }}{{ end }}</textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">Save Note</button>
+            </form>
+        </main>
+
+        <!-- Preview -->
+        <aside class="col-md-5 p-4 border-start bg-white">
+            <h3>Preview</h3>
+            <div id="preview" class="card" style="min-height: 300px;">
+            </div>
+        </aside>
+    </div>
+</div>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- JS Libraries -->
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const textarea = document.getElementById('noteText');
+        const preview = document.getElementById('preview');
+
+        marked.setOptions({
+            gfm: true,
+            breaks: true,
+            langPrefix: 'language-' // required for highlight.js
+        });
+
+        function render() {
+            preview.innerHTML = marked.parse(textarea.value);
+
+            // Add Bootstrap classes to tables
+            preview.querySelectorAll('table').forEach(tbl => {
+                tbl.classList.add('table', 'table-striped', 'table-bordered');
+            });
+
+            // Highlight code blocks
+            hljs.highlightAll();
+        }
+
+        if (textarea) {
+            render(); // initial render
+            textarea.addEventListener('input', render);
+        }
+
+        const newBtn = document.getElementById("newNoteBtn");
+
+        const form = document.getElementById("noteForm");
+        const noteNameInput = document.getElementById("noteName");
+        const noteTextInput = document.getElementById("noteText");
+
+        // Assuming your navbar has <li data-filename="..."> or <a data-filename="...">
+        const getExistingNotes = () => {
+            return Array.from(document.querySelectorAll(".nav-link"))
+                .map(el => el.dataset.filename);
+        };
+
+        function getRandomInt(max) {
+            return Math.floor(Math.random() * max);
+        }
+
+        function addNoteToSidebar(filename) {
+            const ul = document.querySelector("#sidebar .nav.flex-column");
+            if (!ul) return;
+
+            // create <li>
+            const li = document.createElement("li");
+            li.classList.add("nav-item", "mb-1");
+
+            // create <a>
+            const a = document.createElement("a");
+            a.classList.add("nav-link");
+            a.href = `/ui/notes?note=${encodeURIComponent(filename)}`;
+            a.dataset.filename = filename;
+            a.textContent = filename;
+
+            // append a -> li -> ul
+            li.appendChild(a);
+            ul.appendChild(li);
+        }
+
+        newBtn.addEventListener("click", async () => {
+            noteNameInput.value = `{{ .DirName }}\\new-file-${getRandomInt(100)}.md`
+            noteTextInput.innerHTML = ""
+        });
+
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault(); // prevent normal form submission
+
+            // Extract only filename from noteName
+            const fullName = noteNameInput.value.trim();
+            const fileName = fullName.split(/[/\\]/).pop(); // handles both / and \
+
+            const payload = {
+                name: fileName,
+                text: noteTextInput.value
+            };
+            const existing = getExistingNotes();
+            console.log("existing", existing)
+
+            let method = "PUT"
+            let url = `/api/notes/${fileName}`
+            if (!existing.includes(fileName)) {
+                method = "POST"
+                url = `/api/notes`
+            }
+
+            try {
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    if (method === "POST") {
+                        addNoteToSidebar(fileName)
+                    }
+                } else {
+                    const errText = await response.text();
+                    alert("Error saving note: " + errText);
+                }
+            } catch (err) {
+                alert("Network error: " + err.message);
+            }
+        });
+    });
+</script>
+</body>
+</html>
+
