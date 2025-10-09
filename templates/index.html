@@ -1,103 +1,485 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
     <title>{{ .Title }}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/css/bootstrap.min.css" rel="stylesheet">
     <!-- Highlight.js CSS -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+    <link rel="stylesheet" href="/static/css/highlightjs-github.min.css">
+    <link rel="stylesheet" href="/static/css/font-awesome.min.css">
     <style>
-        body {
-            height: 100vh;
+        :root {
+            --sidebar-width: 250px;
+            --resizer-width: 5px;
+            --header-height: 60px;
         }
 
-        #preview {
-            min-height: 400px;
-            background: #fff;
+        body {
+            height: 100vh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        .app-container {
+            display: flex;
+            height: 100vh;
+            width: 100%;
+        }
+
+        /* Sidebar styles */
+        #sidebar {
+            width: var(--sidebar-width);
+            height: 100%;
+            background: white;
+            border-right: 1px solid #dee2e6;
+            transition: transform 0.3s ease;
+            position: relative;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-header {
+            flex-shrink: 0;
+            padding: 1rem;
+            border-bottom: 1px solid #dee2e6;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: white;
+            position: sticky;
+            top: 0;
+            z-index: 20;
+        }
+
+        .sidebar-content {
+            flex: 1;
+            overflow-y: auto;
             padding: 1rem;
         }
 
+        #sidebar.collapsed {
+            transform: translateX(calc(-1 * var(--sidebar-width)));
+            position: fixed;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+        }
+
+        /* Main content area */
+        .main-content {
+            flex: 1;
+            .editor-container {
+                display: flex;
+                flex: 1;
+                overflow: hidden;
+                position: relative;
+                width: 100%;
+                height: 100%;
+                min-height: 0; /* Fix for Firefox */
+            }
+        }
+
+        /* Editor and Preview sections */
+        .editor-section {
+            flex: 0 0 50%;
+            min-width: 150px;
+            box-sizing: border-box;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            padding: 1rem;
+            position: relative;
+        }
+
+        .preview-section {
+            flex: 0 0 50%;
+            overflow-y: auto;
+            padding: 1rem;
+            min-width: 150px;
+            box-sizing: border-box;
+            height: 100%;
+            transition: flex-basis 0.1s ease-out;
+        }
+
+        .editor-header {
+            margin-bottom: 1rem;
+            flex-shrink: 0;
+        }
+
+        .editor-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        .form-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .form-fields {
+            flex: 1;
+            overflow-y: auto;
+            margin-bottom: 1rem;
+        }
+
+        .form-footer {
+            flex-shrink: 0;
+            padding-top: 1rem;
+            border-top: 1px solid #dee2e6;
+            background: white;
+            position: sticky;
+            bottom: 0;
+            z-index: 10;
+        }
+
+        /* Resizer */
+        .resizer {
+            width: var(--resizer-width);
+            background: #f0f0f0;
+            cursor: col-resize;
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            z-index: 2;
+            height: 100%;
+            flex-shrink: 0;
+        }
+
+        .resizer:hover, .resizer:active {
+            background: #007bff;
+        }
+
+        .resizer::after {
+            content: "";
+            width: 2px;
+            height: 40px;
+            background: #ccc;
+            display: block;
+        }
+
+        /* Toggle button */
+        .sidebar-toggle {
+            background: none;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 0.25rem 0.5rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            transition: all 0.2s ease;
+        }
+
+        .sidebar-toggle.floating {
+            position: fixed;
+            left: 0;
+            top: 20px;
+            z-index: 1000;
+            background: white;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.2);
+            border-top-left-radius: 0;
+            border-bottom-left-radius: 0;
+        }
+
+        .sidebar-toggle.floating:hover {
+            left: 2px;
+        }
+
+        .sidebar-toggle:hover {
+            background-color: #f8f9fa;
+        }
+
+        /* Preview styles */
+        #preview {
+            /*height: 100%;*/
+            overflow-y: auto;
+            background: #fff;
+            padding: 1rem;
+            border-radius: 4px;
+            border: 1px solid #dee2e6;
+        }
+
         .note-textarea {
-            height: 400px;
+            width: 100%;
+            height: calc(100% - 42px);
+            min-height: 300px;
+            resize: none;
         }
 
         /* Code blocks styling */
         pre {
-            background-color: #f5f5f5 !important; /* light gray background */
-            padding: 1rem !important; /* spacing inside code block */
-            border-radius: 2px !important; /* rounded corners */
-            overflow-x: auto !important; /* horizontal scroll if long line */
+            background-color: #f5f5f5 !important;
+            padding: 1rem !important;
+            border-radius: 4px !important;
+            overflow-x: auto !important;
         }
 
         pre code {
-            display: block; /* make code span full width */
-            background: none !important; /* remove highlight.js background if any */
+            display: block;
+            background: none !important;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 768px) {
+            #sidebar {
+                position: fixed;
+                left: 0;
+                top: 0;
+                bottom: 0;
+                box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+                z-index: 1000;
+            }
+
+            #sidebar:not(.collapsed) {
+                transform: translateX(0);
+            }
+
+            .main-content {
+                margin-left: 0 !important;
+            }
+
+            #floatingToggle {
+                display: none;
+            }
         }
     </style>
 </head>
-<body class="bg-light">
-<div class="container-fluid">
-    <div class="row vh-100">
-
-        <!-- Sidebar -->
-        <nav class="col-md-2 d-none d-md-block bg-white border-end p-3 collapse" id="sidebar">
-            <div class="d-flex align-items-center mb-3">
-                <h5 class="mb-0 me-2">Notes</h5>
-                <button id="newNoteBtn" class="btn btn-success btn-sm">add</button>
+<body>
+<div class="app-container">
+    <!-- Sidebar -->
+    <nav id="sidebar">
+        <div class="sidebar-header">
+            <h5 class="mb-0">Notes</h5>
+            <div class="d-flex gap-2">
+                <button id="newNoteBtn" class="btn btn-success btn-sm">
+                    <i class="fas fa-plus"></i>
+                </button>
+                <button id="toggleSidebar" class="sidebar-toggle">
+                    <i class="fas fa-chevron-left"></i>
+                </button>
             </div>
-            <ul class="nav flex-column">
+        </div>
+        <div class="sidebar-content">
+            <ul class="nav flex-column" id="notesList">
                 {{ range .Notes }}
                 <li class="nav-item mb-1">
-                    <a class="nav-link" href="/ui/notes?note={{ . }}" data-filename="{{ . }}">{{ . }}</a>
+                    <a class="nav-link" href="/ui/notes?note={{ . }}" data-filename="{{ . }}">
+                        <i class="far fa-file-alt me-2"></i>{{ . }}
+                    </a>
                 </li>
                 {{ else }}
                 <li class="text-muted">No notes yet</li>
                 {{ end }}
             </ul>
-        </nav>
+        </div>
+    </nav>
 
-        <!-- Main Content -->
-        <main class="col-md-5 p-4">
-            <h3>{{ if .CurrentNote }}Edit Note{{ else }}New Note{{ end }}</h3>
-            <form method="POST" action="/api/notes/{{ .CurrentNote.BaseName }}" id="noteForm">
-                {{ if .CurrentNote }}
-                <input type="hidden" name="id" value="{{ .CurrentNote.Note.Name }}"/>
-                {{ end }}
-                <div class="mb-3">
-                    <label for="noteName" class="form-label">Note Name</label>
-                    <input type="text" class="form-control" id="noteName" name="name"
-                           value="{{ if .CurrentNote }}{{ .CurrentNote.Note.Name }}{{ end }}" required/>
+    <div class="main-content">
+        <!-- Editor and Preview -->
+        <div class="editor-container">
+            <!-- Editor Section -->
+            <div class="editor-section">
+                <div class="editor-header">
+                    <h3>{{ if .CurrentNote }}Edit Note{{ else }}New Note{{ end }}</h3>
                 </div>
-                <div class="mb-3">
-                    <label for="noteText" class="form-label">Note Text (Markdown)</label>
-                    <textarea class="form-control" id="noteText" name="text" rows="12" required>{{ if .CurrentNote }}{{ .CurrentNote.Note.Text }}{{ end }}</textarea>
+                <div class="editor-content">
+                    <form method="POST" action="/api/notes/{{ .CurrentNote.BaseName }}" id="noteForm" class="form-content">
+                        <div class="form-fields">
+                            {{ if .CurrentNote }}
+                            <input type="hidden" name="id" value="{{ .CurrentNote.Note.Name }}"/>
+                            {{ end }}
+                            <div class="mb-3">
+                                <label for="noteName" class="form-label">Note Name</label>
+                                <input type="text" class="form-control" id="noteName" name="name"
+                                       value="{{ if .CurrentNote }}{{ .CurrentNote.Note.Name }}{{ end }}" required/>
+                            </div>
+                            <!--                            <div class="mb-3 d-flex flex-column" style="min-height: 200px;">-->
+                            <div class="mb-3 d-flex flex-column" style="height: 87%;">
+                                <label for="noteText" class="form-label">Note Text (Markdown)</label>
+                                <textarea class="form-control flex-grow-1" id="noteText" name="text" required>{{ if .CurrentNote }}{{ .CurrentNote.Note.Text }}{{ end }}</textarea>
+                            </div>
+                        </div>
+                        <div class="form-footer">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save me-1"></i> Save Note
+                            </button>
+                        </div>
+                    </form>
                 </div>
-                <button type="submit" class="btn btn-primary">Save Note</button>
-            </form>
-        </main>
-
-        <!-- Preview -->
-        <aside class="col-md-5 p-4 border-start bg-white">
-            <h3>Preview</h3>
-            <div id="preview" class="card" style="min-height: 300px;">
+                </form>
             </div>
-        </aside>
+
+            <!-- Resizer -->
+            <div class="resizer" id="resizer"></div>
+
+            <!-- Preview Section -->
+            <div class="preview-section">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h3 class="mb-0">Preview</h3>
+                    <button id="togglePreview" class="btn btn-sm btn-outline-secondary">
+                        <i class="fas fa-expand"></i>
+                    </button>
+                </div>
+                <div id="preview"></div>
+            </div>
+        </div>
     </div>
 </div>
 
-<!-- Bootstrap JS -->
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-
-<!-- JS Libraries -->
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<!-- JavaScript Libraries -->
+<script src="/static/js/marked.min.js"></script>
+<script src="/static/js/highlight.min.js"></script>
+<script src="/static/js/bootstrap.bundle.min.js"></script>
 
 <script>
     document.addEventListener('DOMContentLoaded', () => {
+        // Elements
         const textarea = document.getElementById('noteText');
         const preview = document.getElementById('preview');
+        const sidebar = document.getElementById('sidebar');
+        const toggleSidebarBtn = document.getElementById('toggleSidebar');
+        const togglePreviewBtn = document.getElementById('togglePreview');
+        const resizer = document.getElementById('resizer');
+        const editorSection = document.querySelector('.editor-section');
+        const previewSection = document.querySelector('.preview-section');
+        let isResizing = false;
+        let lastDownX = 0;
+
+        // Toggle sidebar
+        function toggleSidebar() {
+            const isCollapsing = !sidebar.classList.contains('collapsed');
+
+            if (isCollapsing) {
+                // Collapsing the sidebar
+                sidebar.classList.add('collapsed');
+                document.querySelector('.main-content').classList.add('expanded');
+
+                // Show a floating toggle button when sidebar is collapsed
+                const floatingToggle = document.createElement('button');
+                floatingToggle.id = 'floatingToggle';
+                floatingToggle.className = 'sidebar-toggle floating';
+                floatingToggle.innerHTML = '<i class="fas fa-chevron-right"></i>';
+                document.body.appendChild(floatingToggle);
+
+                floatingToggle.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleSidebar();
+                    floatingToggle.remove();
+                });
+            } else {
+                // Expanding the sidebar
+                sidebar.classList.remove('collapsed');
+                document.querySelector('.main-content').classList.remove('expanded');
+
+                // Remove floating toggle if it exists
+                const floatingToggle = document.getElementById('floatingToggle');
+                if (floatingToggle) {
+                    floatingToggle.remove();
+                }
+            }
+
+            // Update the icon
+            const icon = toggleSidebarBtn.querySelector('i');
+            icon.classList.toggle('fa-chevron-left');
+            icon.classList.toggle('fa-chevron-right');
+        }
+
+        toggleSidebarBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleSidebar();
+        });
+
+        // Toggle preview (mobile view)
+        let previewVisible = true;
+        togglePreviewBtn.addEventListener('click', () => {
+            previewVisible = !previewVisible;
+            previewSection.style.display = previewVisible ? 'block' : 'none';
+            const icon = togglePreviewBtn.querySelector('i');
+            icon.classList.toggle('fa-expand');
+            icon.classList.toggle('fa-compress');
+        });
+
+        // Resizer functionality
+        resizer.addEventListener('mousedown', (e) => {
+            isResizing = true;
+            lastDownX = e.clientX;
+            document.body.style.cursor = 'col-resize';
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', stopResize);
+            e.preventDefault();
+        });
+
+        function handleMouseMove(e) {
+            if (!isResizing) return;
+
+            const deltaX = e.clientX - lastDownX;
+            lastDownX = e.clientX;
+
+            const container = document.querySelector('.editor-container');
+            const containerRect = container.getBoundingClientRect();
+            const containerWidth = containerRect.width;
+
+            // Calculate new width based on mouse position relative to container
+            let newEditorWidth = e.clientX - containerRect.left;
+
+            // Set minimum and maximum widths (in pixels)
+            const minWidth = Math.min(200, containerWidth * 0.2);
+            const maxWidth = containerWidth - 200;
+
+            // Constrain the width within bounds
+            newEditorWidth = Math.max(minWidth, Math.min(newEditorWidth, maxWidth));
+
+            // Calculate percentage for better responsiveness
+            const percentage = (newEditorWidth / containerWidth) * 100;
+
+            // Update both sections
+            editorSection.style.flex = `0 0 ${percentage}%`;
+            previewSection.style.flex = `0 0 ${100 - percentage}%`;
+
+            // Force a reflow to ensure the layout updates
+            container.style.display = 'flex';
+        }
+
+        function stopResize() {
+            isResizing = false;
+            document.body.style.cursor = 'default';
+            document.removeEventListener('mousemove', handleMouseMove);
+            document.removeEventListener('mouseup', stopResize);
+        }
+
+        // Initialize the editor and preview sections with equal width
+        editorSection.style.flex = '0 0 50%';
+        previewSection.style.flex = '0 0 50%';
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            if (window.innerWidth <= 768) {
+                // On mobile, stack editor and preview vertically
+                previewSection.style.display = 'none';
+                togglePreviewBtn.style.display = 'block';
+            } else {
+                // On desktop, show side by side
+                editorSection.style.flex = '1 1 50%';
+                previewSection.style.display = 'block';
+                togglePreviewBtn.style.display = 'none';
+            }
+        });
+
+        // Initialize responsive behavior
+        window.dispatchEvent(new Event('resize'));
 
         marked.setOptions({
             gfm: true,
